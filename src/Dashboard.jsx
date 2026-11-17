@@ -1,7 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowRight, BadgeCheck, Bell, BriefcaseBusiness, CalendarDays, Check, ChevronDown, CircleDollarSign, ClipboardCheck, ClipboardList, Download, FileText, FolderKanban, Handshake, Headphones, LayoutDashboard, LifeBuoy, LogOut, MessageCircle, Paperclip, RefreshCw, Search, Send, Settings, Trash2, Users, X } from 'lucide-react';
+import { io } from 'socket.io-client';
+import { Activity, ArrowRight, BadgeCheck, Bell, BriefcaseBusiness, CalendarDays, Check, ChevronDown, CircleDollarSign, ClipboardCheck, ClipboardList, Download, FileText, FolderKanban, Handshake, Headphones, LayoutDashboard, LifeBuoy, LogOut, MessageCircle, Paperclip, PhoneCall, RefreshCw, Search, Send, Settings, Trash2, Users, X } from 'lucide-react';
 import { DEFAULT_REFERRAL_AGREEMENT } from './referralAgreement';
 const API = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : 'https://monata-global-services-backend.onrender.com/api')).replace(/\/$/, '');
+const SOCKET_URL = API.replace(/\/api\/?$/, '');
+const CALL_ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
+
+const waitForIceGathering = (peer) => peer.iceGatheringState === 'complete' ? Promise.resolve() : new Promise((resolve) => {
+  const finish = () => { window.clearTimeout(timeout); peer.removeEventListener('icegatheringstatechange', onChange); resolve(); };
+  const onChange = () => { if (peer.iceGatheringState === 'complete') finish(); };
+  const timeout = window.setTimeout(finish, 12000);
+  peer.addEventListener('icegatheringstatechange', onChange);
+});
+const acquireCallMedia = async () => {
+  try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); }
+  catch (videoFailure) {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { throw videoFailure; }
+  }
+};
 
 const DEPARTMENTS = ['VIRTUAL_ASSISTANCE', 'DEVELOPMENT', 'SOCIAL_MEDIA', 'DIGITAL_MARKETING', 'CUSTOMER_SUPPORT'];
 const pretty = (value = '') => String(value).replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -119,17 +136,17 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   const admin = user.role === 'ADMIN';
   const agent = user.role === 'AGENT';
   const adminMetricIcons = [Users, Handshake, Headphones, FolderKanban, MessageCircle, ClipboardList];
-  const adminNavIcons = { Overview: LayoutDashboard, Requests: ClipboardList, Projects: FolderKanban, Tasks: ClipboardCheck, Support: LifeBuoy, Messages: MessageCircle, Files: FileText, 'Clients & team': Users, Referrals: Handshake, Contracts: FileText, 'Site analytics': BriefcaseBusiness, Trash: Trash2, Catalog: BriefcaseBusiness, 'Quotes & invoices': CircleDollarSign, 'Monata Agent report': Headphones, Reports: ClipboardList, Activity, Notifications: Bell, Settings };
+  const adminNavIcons = { Overview: LayoutDashboard, Requests: ClipboardList, Projects: FolderKanban, Tasks: ClipboardCheck, Support: LifeBuoy, Messages: MessageCircle, Calls: PhoneCall, Files: FileText, 'Clients & team': Users, Referrals: Handshake, Contracts: FileText, 'Site analytics': BriefcaseBusiness, Trash: Trash2, Catalog: BriefcaseBusiness, 'Quotes & invoices': CircleDollarSign, 'Monata Agent report': Headphones, Reports: ClipboardList, Activity, Notifications: Bell, Settings };
   const tabs = admin
-    ? ['Overview', 'Requests', 'Projects', 'Tasks', 'Support', 'Messages', 'Files', 'Clients & team', 'Referrals', 'Contracts', 'Site analytics', 'Trash', 'Catalog', 'Quotes & invoices', 'Monata Agent report', 'Reports', 'Activity', 'Notifications']
+    ? ['Overview', 'Requests', 'Projects', 'Tasks', 'Support', 'Messages', 'Calls', 'Files', 'Clients & team', 'Referrals', 'Contracts', 'Site analytics', 'Trash', 'Catalog', 'Quotes & invoices', 'Monata Agent report', 'Reports', 'Activity', 'Notifications']
     : agent
-      ? ['Overview', 'My work', 'Requests', 'Support', 'Files', 'Messages', 'Quotes', 'Availability', 'Notifications']
-      : ['Overview', 'Projects', 'Tasks', 'Requests', 'Support', 'Files', 'Messages', 'Quotes', 'Invoices', 'Notifications'];
+      ? ['Overview', 'My work', 'Requests', 'Support', 'Files', 'Messages', 'Calls', 'Quotes', 'Availability', 'Notifications']
+      : ['Overview', 'Projects', 'Tasks', 'Requests', 'Support', 'Files', 'Messages', 'Calls', 'Quotes', 'Invoices', 'Notifications'];
   const specs = admin
-    ? { stats: '/admin/stats', services: '/services', files: '/files', messages: '/messages', agentReports: '/admin/agent-reports', requests: '/service-requests', projects: '/projects', tasks: '/tasks', tickets: '/tickets', users: '/users?pageSize=100', trash: '/users/trash', agents: '/assistants?pageSize=100', quotes: '/quotes', invoices: '/invoices', reports: '/admin/reports/performance', audit: '/admin/audit-logs?pageSize=100', notifications: '/notifications', referrals: '/admin/referrals', agreementHistory: '/admin/referral-agreements', siteAnalytics: '/admin/site-analytics', referralSettings: '/admin/referral-settings' }
+    ? { stats: '/admin/stats', services: '/services', files: '/files', messages: '/messages', calls: '/calls', agentReports: '/admin/agent-reports', requests: '/service-requests', projects: '/projects', tasks: '/tasks', tickets: '/tickets', users: '/users?pageSize=100', trash: '/users/trash', agents: '/assistants?pageSize=100', quotes: '/quotes', invoices: '/invoices', reports: '/admin/reports/performance', audit: '/admin/audit-logs?pageSize=100', notifications: '/notifications', referrals: '/admin/referrals', agreementHistory: '/admin/referral-agreements', siteAnalytics: '/admin/site-analytics', referralSettings: '/admin/referral-settings' }
     : agent
-      ? { projects: '/projects', tasks: '/tasks', requests: '/service-requests', tickets: '/tickets', files: '/files', quotes: '/quotes', messages: '/messages', calls: '/calls', notifications: '/notifications', agents: '/assistants' }
-      : { projects: '/projects', tasks: '/tasks', requests: '/service-requests', tickets: '/tickets', files: '/files', messages: '/messages', agents: '/assistants?pageSize=100', quotes: '/quotes', invoices: '/invoices', contracts: '/contracts', notifications: '/notifications' };
+      ? { projects: '/projects', tasks: '/tasks', requests: '/service-requests', tickets: '/tickets', files: '/files', quotes: '/quotes', messages: '/messages', calls: '/calls', notifications: '/notifications', agents: '/assistants', admins: '/messages/admins' }
+      : { projects: '/projects', tasks: '/tasks', requests: '/service-requests', tickets: '/tickets', files: '/files', messages: '/messages', calls: '/calls', agents: '/assistants?pageSize=100', quotes: '/quotes', invoices: '/invoices', contracts: '/contracts', notifications: '/notifications' };
   const [tab, setTab] = useState('Overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRequest, setSelectedRequest] = useState(null);
@@ -148,6 +165,25 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   const [working, setWorking] = useState('');
   const [positionDrafts, setPositionDrafts] = useState({});
   const [formKind, setFormKind] = useState('');
+  const [createUserRole, setCreateUserRole] = useState('CLIENT');
+  const [createUserDepartment, setCreateUserDepartment] = useState(DEPARTMENTS[0]);
+  const [createUserDepartments, setCreateUserDepartments] = useState([DEPARTMENTS[0]]);
+  const [incomingCall, setIncomingCall] = useState(null);
+  const [acceptedCallRequest, setAcceptedCallRequest] = useState(null);
+  const [activeCall, setActiveCall] = useState(null);
+  const [localMedia, setLocalMedia] = useState(null);
+  const [remoteMedia, setRemoteMedia] = useState(null);
+  const [callBusy, setCallBusy] = useState(false);
+  const [callConnected, setCallConnected] = useState(false);
+  const [callError, setCallError] = useState('');
+  const [microphoneMuted, setMicrophoneMuted] = useState(false);
+  const [cameraDisabled, setCameraDisabled] = useState(false);
+  const [selectedCallAgent, setSelectedCallAgent] = useState('');
+  const socketRef = useRef(null);
+  const peerConnectionRef = useRef(null);
+  const currentCallRef = useRef(null);
+  const localVideoRef = useRef(null);
+  const remoteVideoRef = useRef(null);
   const [ticketForm, setTicketForm] = useState({ title: '', category: 'General', description: '' });
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [conversation, setConversation] = useState(null);
@@ -176,6 +212,156 @@ export default function Dashboard({ user, api, logout, onRequest }) {
     setData(Object.fromEntries(entries));
     setLoading(false);
   };
+
+  const closeCall = () => {
+    peerConnectionRef.current?.close();
+    peerConnectionRef.current = null;
+    localMediaRef.current?.getTracks().forEach((track) => track.stop());
+    localMediaRef.current = null;
+    currentCallRef.current = null;
+    setLocalMedia(null);
+    setRemoteMedia(null);
+    setIncomingCall(null);
+    setActiveCall(null);
+    setMicrophoneMuted(false);
+    setCameraDisabled(false);
+  };
+
+  const makePeerConnection = () => {
+    const peer = new RTCPeerConnection({ iceServers: CALL_ICE_SERVERS });
+    peer.ontrack = (event) => setRemoteMedia(event.streams[0]);
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === 'connected') setActiveCall((call) => call ? { ...call, status: 'CONNECTED' } : call);
+      if (peer.connectionState === 'failed') setCallError('The call connection failed. Check your network and try again.');
+    };
+    peerConnectionRef.current = peer;
+    return peer;
+  };
+
+  const startCall = async () => {
+    if (!['CLIENT', 'AGENT'].includes(user.role) || (user.role === 'AGENT' && !acceptedCallRequest)) return;
+    setCallBusy(true);
+    setCallError('');
+    let callRecord;
+    try {
+      if (!socketRef.current?.connected) throw new Error('Call service is connecting. Please try again in a moment.');
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Calls need a secure browser connection and microphone access.');
+      const stream = await acquireCallMedia();
+      localMediaRef.current = stream;
+      setLocalMedia(stream);
+      const peer = makePeerConnection();
+      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      await waitForIceGathering(peer);
+      if (user.role === 'CLIENT') callRecord = await api('/calls', { method: 'POST', body: JSON.stringify({ agentId: selectedCallAgent || undefined }) });
+      else callRecord = acceptedCallRequest;
+      currentCallRef.current = { id: callRecord.id, peerId: callRecord.agentId, role: 'caller' };
+      setActiveCall({ id: callRecord.id, peerId: callRecord.agentId, status: 'RINGING' });
+      setAcceptedCallRequest(null);
+      socketRef.current.emit('call:initiate', { callId: callRecord.id, receiverId: callRecord.agentId, offer: { type: peer.localDescription.type, sdp: peer.localDescription.sdp } });
+      await refresh();
+    } catch (failure) {
+      if (callRecord?.id) api(`/calls/${callRecord.id}/end`, { method: 'PUT' }).catch(() => undefined);
+      closeCall();
+      setCallError(failure.message || 'Could not start the call.');
+    } finally { setCallBusy(false); }
+  };
+
+  const answerCall = async () => {
+    if (!incomingCall?.offer || !['AGENT', 'ADMIN'].includes(user.role)) return;
+    setCallBusy(true);
+    setCallError('');
+    try {
+      if (!socketRef.current?.connected) throw new Error('Call service is disconnected. Refresh and try again.');
+      const stream = await acquireCallMedia();
+      localMediaRef.current = stream;
+      setLocalMedia(stream);
+      const peer = makePeerConnection();
+      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+      await peer.setRemoteDescription(new RTCSessionDescription(incomingCall.offer));
+      const answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      await waitForIceGathering(peer);
+      await api(`/calls/${incomingCall.callId}/answer`, { method: 'POST' });
+      currentCallRef.current = { id: incomingCall.callId, peerId: incomingCall.callerId, role: user.role.toLowerCase() };
+      setActiveCall({ id: incomingCall.callId, peerId: incomingCall.callerId, status: 'CONNECTED' });
+      socketRef.current.emit('call:answer', { callId: incomingCall.callId, callerId: incomingCall.callerId, answer: { type: peer.localDescription.type, sdp: peer.localDescription.sdp } });
+      setIncomingCall(null);
+      await refresh();
+    } catch (failure) {
+      closeCall();
+      setCallError(failure.message || 'Could not answer the call.');
+    } finally { setCallBusy(false); }
+  };
+
+  const declineCall = async () => {
+    if (!incomingCall?.callId) return;
+    setCallBusy(true);
+    try { await api(`/calls/${incomingCall.callId}/decline`, { method: 'POST' }); await refresh(); }
+    catch (failure) { setCallError(failure.message); }
+    finally { setIncomingCall(null); setCallBusy(false); }
+  };
+
+  const endCall = async () => {
+    const call = currentCallRef.current;
+    if (!call) return closeCall();
+    if (socketRef.current?.connected) socketRef.current.emit('call:end', { callId: call.id, peerId: call.peerId });
+    else await api(`/calls/${call.id}/end`, { method: 'PUT' }).catch((failure) => setCallError(failure.message));
+    closeCall();
+    await refresh();
+  };
+
+  const toggleMicrophone = () => {
+    const next = !microphoneMuted;
+    localMediaRef.current?.getAudioTracks().forEach((track) => { track.enabled = !next; });
+    setMicrophoneMuted(next);
+  };
+  const toggleCamera = () => {
+    const next = !cameraDisabled;
+    localMediaRef.current?.getVideoTracks().forEach((track) => { track.enabled = !next; });
+    setCameraDisabled(next);
+  };
+
+  useEffect(() => {
+    if (!['CLIENT', 'AGENT', 'ADMIN'].includes(user.role)) return undefined;
+    const token = localStorage.getItem('monata-token');
+    if (!token) return undefined;
+    const socket = io(SOCKET_URL, { auth: { token }, transports: ['websocket', 'polling'] });
+    socketRef.current = socket;
+    socket.on('connect', () => setCallConnected(true));
+    socket.on('disconnect', () => setCallConnected(false));
+    socket.on('connect_error', () => { setCallConnected(false); setCallError('Could not connect to the live call service.'); });
+    socket.on('call:incoming', (payload) => setIncomingCall((current) => ({ ...(current || {}), ...payload, offer: payload.offer || current?.offer })));
+    socket.on('call:request:new', () => { void refresh(); });
+    socket.on('call:request:accepted', (payload) => { setAcceptedCallRequest({ id: payload.callId, agentId: payload.adminId, status: 'RINGING' }); setCallError('An administrator accepted your request. Start the call when you are ready.'); void refresh(); });
+    socket.on('call:request:declined', () => { setAcceptedCallRequest(null); setCallError('The administrator declined your call request.'); void refresh(); });
+    socket.on('call:answered', async (payload) => {
+      try {
+        await peerConnectionRef.current?.setRemoteDescription(new RTCSessionDescription(payload.answer));
+        setActiveCall((current) => current ? { ...current, status: 'CONNECTED' } : current);
+        await refresh();
+      } catch (failure) { setCallError(failure.message || 'Could not connect the call.'); }
+    });
+    socket.on('call:rejected', () => { setCallError('The receiver declined the call.'); closeCall(); setAcceptedCallRequest(null); void refresh(); });
+    socket.on('call:missed', () => { setCallError('The call was not answered.'); closeCall(); void refresh(); });
+    socket.on('call:unavailable', () => { setCallError('The selected agent is offline. Please try another agent.'); const call = currentCallRef.current; if (call?.id) api(`/calls/${call.id}/end`, { method: 'PUT' }).catch(() => undefined); closeCall(); void refresh(); });
+    socket.on('call:ended', () => { closeCall(); void refresh(); });
+    socket.on('call:error', (payload) => setCallError(payload.error || 'The call could not be completed.'));
+    return () => {
+      const currentCall = currentCallRef.current;
+      if (currentCall?.id) api(`/calls/${currentCall.id}/end`, { method: 'PUT' }).catch(() => undefined);
+      socket.removeAllListeners();
+      socket.disconnect();
+      socketRef.current = null;
+      closeCall();
+      setCallConnected(false);
+    };
+  }, [user.id, user.role]);
+
+  useEffect(() => { if (localVideoRef.current && localMedia) localVideoRef.current.srcObject = localMedia; }, [localMedia, tab]);
+  useEffect(() => { if (remoteVideoRef.current && remoteMedia) remoteVideoRef.current.srcObject = remoteMedia; }, [remoteMedia, tab]);
+
   useEffect(() => { refresh(); }, [user.id]);
 
   useEffect(() => {
@@ -209,6 +395,7 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   const agents = agentProfiles.map((profile) => profile.user || profile).filter((item) => item.id && item.role === 'AGENT');
   const ownProfile = agentProfiles.find((profile) => profile.userId === user.id) || {};
   const knownClients = [...new Map([...clients, ...list('requests').map((item) => item.client), ...list('projects').map((item) => item.client), ...list('tasks').map((item) => item.client)].filter((item) => item?.id).map((item) => [item.id, item])).values()];
+  const messagePartners = admin ? users.filter((item) => item.id !== user.id && item.isActive !== false) : agent ? [...new Map([...knownClients, ...list('admins')].filter((item) => item?.id).map((item) => [item.id, item])).values()] : agents;
   const stats = data.stats || {};
   const notifications = data.notifications || {};
 
@@ -252,7 +439,9 @@ export default function Dashboard({ user, api, logout, onRequest }) {
       let body;
       if (formKind === 'user') {
         path = '/users';
-        body = { ...fields, role: fields.role, phone: fields.phone || undefined };
+        const departments = event.currentTarget.querySelectorAll('[name="departments"]:checked');
+        const allocations = [...new Set([fields.department, ...Array.from(departments, (input) => input.value)].filter(Boolean))];
+        body = { ...fields, role: fields.role, ...(fields.role === 'AGENT' || fields.role === 'REFERRER' ? { departments: allocations } : {}), phone: fields.phone || undefined };
       } else if (formKind === 'project') {
         path = '/projects';
         body = { ...fields, coordinatorId: agent ? user.id : (fields.coordinatorId || undefined), budget: fields.budget ? Number(fields.budget) : undefined, deadline: fields.deadline ? isoDate(fields.deadline) : undefined, tags: [] };
@@ -305,7 +494,7 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   };
   const startConversation = async (event) => {
     event.preventDefault();
-    const partner = [...agents, ...users].find((item) => String(item.id) === String(newPartnerId));
+    const partner = [...agents, ...users, ...knownClients, ...list('admins')].find((item) => String(item.id) === String(newPartnerId));
     if (!partner) return;
     await openThread(partner);
     setNewPartnerId('');
@@ -320,6 +509,24 @@ export default function Dashboard({ user, api, logout, onRequest }) {
       setThread(await api(`/messages/${conversation.id}`) || []);
       await refresh();
     } catch (failure) { setError(failure.message); }
+    finally { setWorking(''); }
+  };
+  const sendAdminCallRequest = async () => {
+    if (!conversation || user.role !== 'AGENT' || conversation.role !== 'ADMIN' || !messageText.trim()) return;
+    setWorking('message');
+    try {
+      await api('/calls', { method: 'POST', body: JSON.stringify({ message: messageText.trim() }) });
+      setMessageText('');
+      await refresh();
+    } catch (failure) { setError(failure.message); }
+    finally { setWorking(''); }
+  };
+
+  const handleAgentCallRequest = async (callId, action) => {
+    setWorking(callId);
+    setError('');
+    try { await api(`/calls/${callId}/${action}`, { method: 'POST' }); await refresh(); }
+    catch (failure) { setError(failure.message); }
     finally { setWorking(''); }
   };
 
@@ -415,6 +622,7 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   const quotes = list('quotes');
   const invoices = list('invoices');
   const messages = list('messages');
+  const calls = list('calls');
   const cards = admin
     ? [['Active users', stats.totalUsers], ['Clients', stats.totalClients], ['Agents', stats.totalAgents], ['Projects', stats.totalProjects], ['Open tickets', stats.openTickets], ['Requests to review', stats.pendingRequests]]
     : agent
@@ -439,16 +647,17 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   ].sort((a, b) => new Date(b.createdAt || b.updatedAt || 0) - new Date(a.createdAt || a.updatedAt || 0)).slice(0, 4);
   const goTo = (nextTab) => setTab(nextTab);
   const sectionMap = admin
-    ? { Requests: ['requests'], Projects: ['projects'], Tasks: ['tasks'], Support: ['tickets'], Messages: ['messages'], 'Clients & team': ['users', 'agents'], Referrals: ['referrals', 'referralSettings', 'agreementHistory'], Contracts: ['contracts'], 'Site analytics': ['siteAnalytics'], Trash: ['trash'], Catalog: ['services'], 'Quotes & invoices': ['quotes', 'invoices'], 'Monata Agent report': ['agentReports'], Reports: ['reports'], Activity: ['audit'] }
+    ? { Requests: ['requests'], Projects: ['projects'], Tasks: ['tasks'], Support: ['tickets'], Messages: ['messages'], Calls: ['calls'], 'Clients & team': ['users', 'agents'], Referrals: ['referrals', 'referralSettings', 'agreementHistory'], Contracts: ['contracts'], 'Site analytics': ['siteAnalytics'], Trash: ['trash'], Catalog: ['services'], 'Quotes & invoices': ['quotes', 'invoices'], 'Monata Agent report': ['agentReports'], Reports: ['reports'], Activity: ['audit'] }
     : agent
-      ? { 'My work': ['tasks', 'projects'], Requests: ['requests'], Support: ['tickets'], Messages: ['messages'], Quotes: ['quotes'], Availability: ['profile', 'calls'] }
-      : { Projects: ['projects'], Tasks: ['tasks'], Requests: ['requests'], Support: ['tickets'], Messages: ['messages'], Quotes: ['quotes'], Invoices: ['invoices'], Contracts: ['contracts'] };
+      ? { 'My work': ['tasks', 'projects'], Requests: ['requests'], Support: ['tickets'], Messages: ['messages'], Calls: ['calls'], Quotes: ['quotes'], Availability: ['profile'] }
+      : { Projects: ['projects'], Tasks: ['tasks'], Requests: ['requests'], Support: ['tickets'], Messages: ['messages'], Calls: ['calls'], Quotes: ['quotes'], Invoices: ['invoices'], Contracts: ['contracts'] };
   const visibleKeys = tab === 'Overview'
     ? (admin ? ['requests', 'projects', 'tasks', 'tickets', 'notifications'] : agent ? ['tasks', 'requests', 'projects', 'notifications'] : [])
     : tab === 'Messages' ? []
     : tab === 'Notifications' ? ['notifications'] : sectionMap[tab] || [];
-  const titleFor = (key) => ({ requests: 'Service requests', tickets: 'Support tickets', audit: 'Recent activity', agents: 'Agents', users: 'Clients and team', trash: 'Trashed users', agentReports: 'Monata Agent report', referrals: 'Referral activity', referralSettings: 'Referral program terms', siteAnalytics: 'Website activity' }[key] || pretty(key));
+  const titleFor = (key) => ({ requests: 'Service requests', tickets: 'Support tickets', audit: 'Recent activity', agents: 'Agents', users: 'Clients and team', trash: 'Trashed users', calls: 'Call history', agentReports: 'Monata Agent report', referrals: 'Referral activity', referralSettings: 'Referral program terms', siteAnalytics: 'Website activity' }[key] || pretty(key));
   const getItems = (key) => {
+    if (key === 'messages' || key === 'calls') return list(key);
     if (key === 'notifications') return notifications.notifications || [];
     if (key === 'reports') return list('reports');
     if (key === 'audit') return list('audit');
@@ -468,16 +677,19 @@ export default function Dashboard({ user, api, logout, onRequest }) {
     if (key === 'invoices' && admin) return <select aria-label="Update invoice status" value={item.status} onChange={(event) => mutate(item.id, `/invoices/${item.id}`, { status: event.target.value }, 'PUT')}><option>DRAFT</option><option>SENT</option><option>PAID</option><option>OVERDUE</option><option>CANCELLED</option></select>;
     if (key === 'projects' && (admin || agent)) return <span className="dash-buttons">{admin && <select aria-label="Update project status" value={item.status} onChange={(event) => mutate(item.id, `/projects/${item.id}`, { status: event.target.value }, 'PUT')}><option>PLANNING</option><option>ACTIVE</option><option>ON_HOLD</option><option>COMPLETED</option><option>CANCELLED</option></select>}<button className="dash-action secondary" onClick={() => addMilestone(item)}>Add milestone</button>{admin && <button className="dash-action secondary" disabled={working === item.id} onClick={() => mutate(item.id, `/projects/${item.id}`, undefined, 'DELETE')}>Delete project</button>}</span>;
     if (key === 'users' && admin && item.id !== user.id && item.role !== 'ADMIN') {
-      const draft = positionDrafts[item.id] || { role: item.role, department: item.department || DEPARTMENTS[0] };
-      return <div className="dash-inline-actions"><select aria-label={`Role for ${item.email}`} value={draft.role} onChange={(event) => setPositionDrafts((items) => ({ ...items, [item.id]: { ...draft, role: event.target.value } }))}><option value="CLIENT">Client</option><option value="AGENT">Agent</option><option value="REFERRER">Referrer</option></select><select aria-label={`Department for ${item.email}`} value={draft.department} onChange={(event) => setPositionDrafts((items) => ({ ...items, [item.id]: { ...draft, department: event.target.value } }))}>{DEPARTMENTS.map((value) => <option key={value} value={value}>{pretty(value)}</option>)}</select><button className="dash-action" disabled={working === item.id} onClick={() => mutate(item.id, `/users/${item.id}/position`, draft, 'PATCH')}>Save position</button><button className="dash-action secondary" disabled={working === item.id} onClick={() => { if (window.confirm(`Move ${item.firstName} ${item.lastName} to Trash?`)) mutate(item.id, `/users/${item.id}`, undefined, 'DELETE'); }}>Move to Trash</button></div>;
+      const draft = positionDrafts[item.id] || { role: item.role, department: item.department || DEPARTMENTS[0], departments: Array.isArray(item.departments) && item.departments.length ? [...new Set([item.department, ...item.departments].filter(Boolean))] : [item.department || DEPARTMENTS[0]] };
+      const updateDraft = (next) => setPositionDrafts((items) => ({ ...items, [item.id]: next }));
+      const isTeamRole = draft.role === 'AGENT' || draft.role === 'REFERRER';
+      return <div className="dash-inline-actions dash-user-position"><select aria-label={`Role for ${item.email}`} value={draft.role} onChange={(event) => updateDraft({ ...draft, role: event.target.value })}><option value="CLIENT">Client</option><option value="AGENT">Agent</option><option value="REFERRER">Referrer</option></select><select aria-label={`Primary department for ${item.email}`} value={draft.department} onChange={(event) => updateDraft({ ...draft, department: event.target.value, departments: [...new Set([event.target.value, ...(draft.departments || [])])] })}>{DEPARTMENTS.map((value) => <option key={value} value={value}>{pretty(value)}</option>)}</select>{isTeamRole && <fieldset className="dash-department-allocations"><legend>Department allocations</legend><small>Primary department is always included.</small>{DEPARTMENTS.map((value) => <label key={value}><input type="checkbox" checked={(draft.departments || []).includes(value)} onChange={(event) => updateDraft({ ...draft, departments: event.target.checked ? [...new Set([...(draft.departments || []), value])] : (draft.departments || []).filter((department) => department !== value) })}/>{pretty(value)}</label>)}</fieldset>}<button className="dash-action" disabled={working === item.id} onClick={() => { const payload = { role: draft.role, department: draft.department, ...(isTeamRole ? { departments: [...new Set([draft.department, ...(draft.departments || [])])] } : {}) }; mutate(item.id, `/users/${item.id}/position`, payload, 'PATCH'); }}>Save position</button><button className="dash-action secondary" disabled={working === item.id} onClick={() => { if (window.confirm(`Move ${item.firstName} ${item.lastName} to Trash?`)) mutate(item.id, `/users/${item.id}`, undefined, 'DELETE'); }}>Move to Trash</button></div>;
     }
     if (key === 'trash' && admin) return <div className="dash-inline-actions"><button className="dash-action" disabled={working === item.id} onClick={() => mutate(item.id, `/users/${item.id}/restore`, {}, 'POST')}>Restore</button><button className="dash-action secondary" disabled={working === item.id} onClick={() => { if (window.confirm(`Permanently delete ${item.firstName} ${item.lastName}? This cannot be undone.`)) mutate(item.id, `/users/${item.id}/permanent`, undefined, 'DELETE'); }}>Delete permanently</button></div>;
     return null;
   };
 
   const renderRecord = (key, item, index) => {
-    const title = item.title || item.service?.name || item.name || (item.firstName ? `${item.firstName} ${item.lastName || ''}`.trim() : '') || item.number || item.originalName || (key === 'reports' && item.agent ? `${item.agent.firstName} ${item.agent.lastName}` : '') || item.action || item.type || item.eventType || item.page || item.path || item.id || 'Record';
-    const description = item.description || item.notes || item.content || item.scope || item.summary || item.email || item.service?.name || (item.client ? `${item.client.firstName} ${item.client.lastName}` : '') || (item.referrer ? `${item.referrer.firstName} ${item.referrer.lastName}` : '') || (item.region || item.country || item.source || item.channel ? [item.region,item.country,item.source,item.channel].filter(Boolean).join(' · ') : '') || (item.agent ? item.agent.email : '') || item.project?.title || (key === 'audit' ? `${item.entityType || 'Record'} ${item.entityId || ''} · ${item.actor ? `${item.actor.firstName} ${item.actor.lastName}` : ''}` : '') || item.department?.replaceAll('_', ' ') || '';
+    const callParticipants = key === 'calls' ? `${item.caller?.firstName || 'Client'} ${item.caller?.lastName || ''}${item.agent ? ` · ${item.agent.firstName} ${item.agent.lastName}` : ' · Agent pending'}` : '';
+    const title = (key === 'calls' ? callParticipants : '') || item.title || item.service?.name || item.name || (item.firstName ? `${item.firstName} ${item.lastName || ''}`.trim() : '') || item.number || item.originalName || (key === 'reports' && item.agent ? `${item.agent.firstName} ${item.agent.lastName}` : '') || item.action || item.type || item.eventType || item.page || item.path || item.id || 'Record';
+    const description = (key === 'calls' ? `Call ${pretty(item.status || 'RECORDED').toLowerCase()}${item.duration != null ? ` · ${Math.floor(item.duration / 60)}m ${item.duration % 60}s` : ''}` : '') || item.description || item.notes || item.content || item.scope || item.summary || item.email || item.service?.name || (item.client ? `${item.client.firstName} ${item.client.lastName}` : '') || (item.referrer ? `${item.referrer.firstName} ${item.referrer.lastName}` : '') || (item.region || item.country || item.source || item.channel ? [item.region,item.country,item.source,item.channel].filter(Boolean).join(' · ') : '') || (item.agent ? item.agent.email : '') || item.project?.title || (key === 'audit' ? `${item.entityType || 'Record'} ${item.entityId || ''} · ${item.actor ? `${item.actor.firstName} ${item.actor.lastName}` : ''}` : '') || item.department?.replaceAll('_', ' ') || '';
     const status = item.status || item.availability || item.role || item.priority;
     const compactAdminRecord = admin && !['Overview', 'Requests', 'Projects', 'Messages', 'Files', 'Referrals'].includes(tab);
     return <article className={`dash-record ${key === 'requests' ? 'dash-request-record' : ''} ${compactAdminRecord ? 'dash-summary-record' : ''}`} key={item.id || `${key}-${index}`}><span className="dash-record-mark">{String(index + 1).padStart(2, '0')}</span><div className="dash-record-main"><div className="dash-record-line"><h3>{title}</h3>{status && <span className={`dash-status status-${String(status).toLowerCase().replaceAll('_', '-')}`}>{pretty(status)}</span>}</div>{key === 'requests' ? <><p className="dash-request-preview">{description || 'No additional details provided.'}</p><button type="button" className="dash-request-open" onClick={() => setSelectedRequest(item)}>View Request <ArrowRight size={13}/></button></> : <p className={compactAdminRecord ? 'dash-project-summary-copy' : admin && key === 'projects' && tab === 'Projects' ? 'dash-project-summary-copy' : undefined}>{description || (item.agent ? `${item.agent.firstName} ${item.agent.lastName}` : 'No additional details provided.')}</p>}{admin && key === 'projects' && tab === 'Projects' && <button type="button" className="dash-project-view" onClick={() => setSelectedProject(item)}>View it <ArrowRight size={13}/></button>}{compactAdminRecord && <button type="button" className="dash-project-view" onClick={() => setSelectedDetail({ key, item })}>View it <ArrowRight size={13}/></button>}{!compactAdminRecord && key === 'contracts' && <><small className="dash-meta">Contract amount: {item.currency || 'USD'} {item.amount ?? '—'} · {item.signedAt ? `Signed ${new Date(item.signedAt).toLocaleString()}` : 'Awaiting your signature'}{item.fullyPaidAt ? ` · Fully paid ${new Date(item.fullyPaidAt).toLocaleDateString()}` : ''}</small>{item.terms && <div className="agreement-copy">{item.terms}</div>}</>}{item.createdAt || item.visitedAt || item.sharedAt ? <small className="dash-meta">{new Date(item.createdAt || item.visitedAt || item.sharedAt).toLocaleString()}</small> : null}{!compactAdminRecord && key === 'siteAnalytics' && admin && item.id && <button className="dash-action secondary dash-analytics-delete" disabled={working === item.id} onClick={() => { if (window.confirm('Delete this analytics record? This cannot be undone.')) mutate(item.id, `/admin/site-analytics/${item.id}`, undefined, 'DELETE'); }}><Trash2 size={13}/>{working === item.id ? 'Deleting…' : 'Delete record'}</button>}{!compactAdminRecord && key === 'reports' && item.taskStats ? <small className="dash-meta">{item.taskStats.completed} completed · {item.taskStats.inProgress} in progress · {item.taskStats.todo} to do</small> : null}{!compactAdminRecord && item.milestones?.length ? <div className="dash-milestones"><small className="dash-meta">{item.progress || 0}% complete · {item.milestones.length} milestones</small>{item.milestones.map((milestone) => <div className="dash-milestone" key={milestone.id}><span><b>{milestone.title}</b><small>{pretty(milestone.status)}{milestone.dueDate ? ` · Due ${new Date(milestone.dueDate).toLocaleDateString()}` : ''}</small>{milestone.description && <small>{milestone.description}</small>}</span>{user.role === 'CLIENT' && milestone.status === 'CLIENT_REVIEW' && <span><button className="dash-action" onClick={() => mutate(milestone.id, `/projects/milestones/${milestone.id}/review`, { status: 'APPROVED' })}>Approve</button><button className="dash-action secondary" onClick={() => { const reviewNotes = window.prompt('What changes are needed?'); if (reviewNotes !== null) mutate(milestone.id, `/projects/milestones/${milestone.id}/review`, { status: 'CHANGE_REQUESTED', reviewNotes }); }}>Request changes</button></span>}</div>)}</div> : null}{admin && (key === 'projects' && tab === 'Projects' || compactAdminRecord) ? null : action(key, item)}</div></article>;
@@ -489,7 +701,9 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   const formTitle = { user: 'Create account', project: 'Create project', task: 'Create task', quote: 'Create quote', invoice: 'Create invoice' }[formKind];
 
   return <section className={`dashboard ${admin ? 'admin-dashboard' : ''}`} id="workspace"><div className="dashboard-shell"><aside className="dashboard-sidebar"><a href="#home" className="dash-brand"><img className="brand-logo-image dash-brand-logo" src="/monata-logo.jpg" alt=""/><span>MONATA<small>GLOBAL SERVICES</small></span></a><div className="dash-user admin-sidebar-profile"><span className="dash-user-avatar">{admin ? <img className="admin-sidebar-avatar-photo" src={user.avatarUrl || user.profileImage || user.photoUrl || '/monata-agent-placeholder.svg'} alt=""/> : `${user.firstName?.[0]}${user.lastName?.[0]}`}</span><span><b>{admin ? 'Platform Administrator' : `${user.firstName} ${user.lastName}`}</b><small>{admin ? 'Online' : `${pretty(user.role)} · ${pretty(user.department || '')}`}</small></span>{admin && <span className="admin-sidebar-profile-actions"><i/><ChevronDown size={15}/></span>}</div><nav className="dash-nav" aria-label="Workspace sections">{tabs.map((item) => { const Icon = adminNavIcons[item] || BriefcaseBusiness; const label = item === 'Overview' && admin ? 'Dashboard' : item === 'Support' && admin ? 'Tickets' : item; return <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}><span className="dash-nav-icon"><Icon size={17}/></span>{label}{admin && item === 'Requests' && request.length > 0 && <i className="dash-nav-badge">{request.length}</i>}{admin && item === 'Notifications' && notifications.unreadCount > 0 && <i className="dash-nav-badge notification">{notifications.unreadCount}</i>}</button>; })}</nav><button className="dash-signout" onClick={logout}><LogOut size={16}/> Sign out</button></aside><div className="dashboard-content">{admin && <div className="admin-topbar"><label className="admin-search"><Search size={18}/><input ref={searchInput} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search anything..."/><kbd>Ctrl + K</kbd></label><div className="admin-topbar-actions"><button className="admin-notification-button" aria-label={`Open notifications, ${notifications.unreadCount || 0} unread`} onClick={() => setTab('Notifications')}><Bell size={21}/>{notifications.unreadCount > 0 && <i>{notifications.unreadCount}</i>}</button><div className="admin-topbar-user"><span className="admin-topbar-avatar">{user.avatarUrl || user.profileImage || user.photoUrl ? <img src={user.avatarUrl || user.profileImage || user.photoUrl} alt=""/> : `${user.firstName?.[0]}${user.lastName?.[0]}`}</span><span><b>{user.firstName?.toLowerCase().startsWith('dr') ? `${user.firstName} ${user.lastName}` : `Dr. ${user.firstName} ${user.lastName}`}</b></span><ChevronDown size={16}/></div></div></div>}<div className="dash-topline"><span>MONATA / {pretty(user.role)} WORKSPACE{admin && <small className="dash-admin-date"><CalendarDays size={14}/>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</small>}</span><button className="dash-refresh" onClick={refresh}><RefreshCw size={12}/> Refresh</button></div><header className={`dash-welcome ${admin ? 'dash-admin-welcome' : ''}`}>{admin ? <><div className="dash-admin-greeting"><h1>Good to have you,<br/><em>Platform.</em></h1></div><p>A clear view of the work, people and decisions across Monata.</p></> : <div><span className="about-kicker">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span><h1>{tab === 'Overview' ? <>Good to have you,<br/><em>{user.firstName}.</em></> : tab}</h1><p>{agent ? 'Your assignments, client work and team conversations in one place.' : 'A calm place to follow your projects and stay close to your team.'}</p></div>}{user.role === 'CLIENT' && <button className="button button-dark" onClick={onRequest}>New service request <ArrowRight size={15}/></button>}</header>{error && <div className="dash-error">{error}</div>}{loading && <div className="dash-loading">Updating your workspace…</div>}
+    {(agent || admin) && incomingCall && tab !== 'Calls' && <button type="button" className="dash-call-banner" onClick={() => setTab('Calls')}><PhoneCall size={17}/><span>Incoming call{incomingCall.callerName ? ` from ${incomingCall.callerName}` : ''}</span><b>Open call center</b></button>}
     {tab === 'Overview' && <div className="dash-stat-grid">{cards.map(([label, value], index) => { const Icon = admin ? adminMetricIcons[index] : null; return <article className={`dash-stat ${admin ? `admin-metric admin-metric-${index}` : ''}`} key={label}>{Icon && <span className="admin-metric-icon"><Icon size={21}/></span>}<span className="admin-metric-label">{label}</span><b>{value ?? '—'}</b></article>; })}</div>}
+    {tab === 'Overview' && <div className="dash-communications-overview"><section className="dash-panel"><div className="dash-panel-heading"><div><span className="about-kicker">COMMUNICATIONS</span><h2>Recent messages</h2></div><button className="dash-text-action" onClick={() => setTab('Messages')}>All messages <ArrowRight size={13}/></button></div>{messages.length ? messages.slice(0, 4).map((item, index) => <button type="button" className="dash-communication-row" key={item.partner?.id || index} onClick={() => { setTab('Messages'); if (item.partner) openThread(item.partner); }}><span className="dash-record-mark"><MessageCircle size={15}/></span><span><b>{item.partner ? `${item.partner.firstName} ${item.partner.lastName}` : 'Conversation'}</b><small>{item.lastMessage?.content || 'Open conversation'}</small></span><ArrowRight size={14}/></button>) : <div className="dash-empty">{data.messages?._error || 'Your conversations will appear here.'}</div>}</section><section className="dash-panel"><div className="dash-panel-heading"><div><span className="about-kicker">CALL ACTIVITY</span><h2>Recent calls</h2></div><button className="dash-text-action" onClick={() => setTab('Calls')}>Call history <ArrowRight size={13}/></button></div>{calls.length ? calls.slice(0, 4).map((item, index) => renderRecord('calls', item, index)) : <div className="dash-empty">{data.calls?._error || 'No calls recorded yet.'}</div>}</section></div>}
     {tab === 'Overview' && user.role === 'CLIENT' && <div className="client-overview">
       <section className="client-next-step">
         <div><span className="about-kicker">YOUR WORKSPACE</span><h2>{clientNeedsAttention.length ? 'A few things need your attention' : 'You’re all caught up'}</h2><p>{clientNeedsAttention.length ? 'Review these items to keep your work moving.' : 'Your projects and requests are on track. You can check back here for new updates.'}</p></div>
@@ -511,9 +725,10 @@ export default function Dashboard({ user, api, logout, onRequest }) {
       </div>
       <section className="client-quick-links"><span className="about-kicker">QUICK LINKS</span><button onClick={() => goTo('Requests')}>Service requests <ArrowRight size={13}/></button><button onClick={() => goTo('Messages')}>Messages <ArrowRight size={13}/></button><button onClick={() => goTo('Invoices')}>Invoices <ArrowRight size={13}/></button><button onClick={() => goTo('Support')}>Get support <ArrowRight size={13}/></button></section>
     </div>}
+    {tab === 'Calls' && <section className="dash-panel dash-call-center"><div className="dash-panel-heading"><div><span className="about-kicker">LIVE AUDIO AND VIDEO</span><h2>Call center</h2></div><span className={`dash-call-connection ${callConnected ? 'online' : ''}`}><i/>{['CLIENT', 'AGENT', 'ADMIN'].includes(user.role) ? (callConnected ? 'Connected' : 'Offline') : 'Unavailable'}</span></div>{callError && <div className="dash-error" role="alert">{callError}</div>}{user.role === 'CLIENT' && !activeCall && <div className="dash-call-start"><p>Connect with an available support agent. Your browser will ask for microphone and camera access.</p><label>Preferred agent (optional)<select value={selectedCallAgent} onChange={(event) => setSelectedCallAgent(event.target.value)}><option value="">Automatic assignment</option>{agentProfiles.filter((profile) => profile.availability === 'AVAILABLE').map((profile) => { const person = profile.user || profile; return <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>; })}</select></label><button className="dash-action" disabled={callBusy || !callConnected} onClick={startCall}><PhoneCall size={15}/>{callBusy ? 'Connecting…' : 'Start a call'}</button></div>}{admin && calls.filter((call) => call.status === 'REQUESTED').map((call) => <article className="dash-incoming-call" key={call.id}><span className="dash-call-avatar"><PhoneCall size={21}/></span><div><b>Agent call request from {call.caller?.firstName} {call.caller?.lastName}</b><small>{call.requestMessage || 'The agent asked to speak with an administrator.'}</small></div><button className="dash-action" disabled={working === call.id} onClick={() => handleAgentCallRequest(call.id, 'accept-request')}>Accept</button><button className="dash-action secondary" disabled={working === call.id} onClick={() => handleAgentCallRequest(call.id, 'decline')}>Decline</button></article>)}{agent && acceptedCallRequest && !activeCall && <div className="dash-incoming-call"><span className="dash-call-avatar"><PhoneCall size={21}/></span><div><b>Your call request was accepted</b><small>Start the call to speak with the administrator.</small></div><button className="dash-action" disabled={callBusy || !callConnected} onClick={startCall}>Call administrator</button></div>}{['AGENT', 'ADMIN'].includes(user.role) && incomingCall && !activeCall && <div className="dash-incoming-call"><span className="dash-call-avatar"><PhoneCall size={21}/></span><div><b>Incoming call{incomingCall.callerName ? ` from ${incomingCall.callerName}` : ''}</b><small>{incomingCall.offer ? 'Audio and video are ready.' : 'Connecting to caller…'}</small></div><button className="dash-action" disabled={callBusy || !incomingCall.offer || !callConnected} onClick={answerCall}>Answer</button><button className="dash-action secondary" disabled={callBusy} onClick={declineCall}>Decline</button></div>}{activeCall && <div className="dash-active-call"><div className="dash-call-videos"><div><video ref={remoteVideoRef} autoPlay playsInline/><span>{activeCall.status === 'CONNECTED' ? 'Connected' : 'Calling…'}</span></div><div><video ref={localVideoRef} autoPlay playsInline muted/><span>You</span></div></div><div className="dash-call-controls"><button className="dash-action secondary" onClick={toggleMicrophone}>{microphoneMuted ? 'Unmute mic' : 'Mute mic'}</button><button className="dash-action secondary" onClick={toggleCamera}>{cameraDisabled ? 'Enable camera' : 'Disable camera'}</button><button className="dash-action dash-call-end" disabled={callBusy} onClick={endCall}>End call</button></div></div>}{admin && !incomingCall && !activeCall && <div className="dash-call-admin-note">Customer calls ring here when no available agent can take them. Stay connected to receive fallback calls.</div>}{!['CLIENT', 'AGENT', 'ADMIN'].includes(user.role) && <div className="dash-empty">Call history is available below. Live calling is available to clients and agents.</div>}</section>}
     {tab === 'Availability' && <section className="dash-panel"><h2>Your agent profile</h2><p>{ownProfile.bio || 'Keep your profile and availability up to date for work assignments.'}</p><form className="dash-ticket-form" onSubmit={saveProfile}><label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="AVAILABLE">Available</option><option value="BUSY">Busy</option><option value="OFFLINE">Offline</option></select></label><label>Profile summary<textarea maxLength="5000" value={profileBio} onChange={(event) => setProfileBio(event.target.value)} rows="3"/></label><button className="dash-action" disabled={working === 'profile'}>Save profile</button></form><p>{ownProfile.completedTasks || 0} completed tasks · Rating {ownProfile.rating ?? '—'} · {list('calls').length} calls recorded</p></section>}
     {tab === 'Files' && filesPanel}
-    {tab === 'Messages' && <section className="dash-panel dash-messages"><div className="dash-panel-heading"><div><span className="about-kicker">LIVE CONVERSATIONS</span><h2>Messages</h2></div><span className="dash-live"><i/> Live</span></div><div className="dash-message-layout"><nav className="dash-conversations" aria-label="Conversations">{user.role === 'CLIENT' && <form className="dash-start-conversation" onSubmit={startConversation}><select aria-label="Choose a team member" value={newPartnerId} onChange={(event) => setNewPartnerId(event.target.value)} required><option value="">Start a conversation…</option>{agents.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}{item.department ? ` · ${pretty(item.department)}` : ''}</option>)}</select><button disabled={!newPartnerId} aria-label="Start conversation"><MessageCircle size={15}/></button></form>}{messages.length ? messages.map((item) => <button key={item.partner?.id} className={conversation?.id === item.partner?.id ? 'active' : ''} onClick={() => item.partner && openThread(item.partner)}><b>{item.partner?.firstName} {item.partner?.lastName}</b><small>{item.lastMessage?.content || 'Open conversation'}</small></button>) : <p className="dash-empty">No conversations yet. Choose a team member above to send your first message.</p>}</nav><div className="dash-thread">{conversation ? <><div className="dash-thread-head"><span><b>{conversation.firstName} {conversation.lastName}</b><small>Messages update automatically</small></span><button className="dash-action secondary" onClick={() => setConversation(null)}>Close</button></div><div className="dash-thread-list" aria-live="polite">{thread.map((message) => <article className={`dash-message ${message.senderId === user.id ? 'mine' : ''}`} key={message.id}><small>{message.sender?.firstName || (message.senderId === user.id ? 'You' : conversation.firstName)} · {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small><p>{message.content}</p></article>)}</div><form className="dash-message-compose" onSubmit={sendMessage}><input value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Write a message…" maxLength="10000" required/><button disabled={working === 'message'} aria-label="Send message"><Send size={15}/></button></form></> : <div className="dash-empty dash-thread-placeholder"><MessageCircle size={24}/><b>Your conversations</b><span>Open a conversation to read and reply. New messages appear here automatically.</span></div>}</div></div></section>}
+    {tab === 'Messages' && <section className="dash-panel dash-messages"><div className="dash-panel-heading"><div><span className="about-kicker">LIVE CONVERSATIONS</span><h2>Messages</h2></div><span className="dash-live"><i/> Live</span></div>{data.messages?._error && <div className="dash-error">Could not load messages: {data.messages._error}</div>}<div className="dash-message-layout"><nav className="dash-conversations" aria-label="Conversations">{messagePartners.length > 0 && <form className="dash-start-conversation" onSubmit={startConversation}><select aria-label="Choose a team member" value={newPartnerId} onChange={(event) => setNewPartnerId(event.target.value)} required><option value="">Start a conversation…</option>{messagePartners.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}{item.department ? ` · ${pretty(item.department)}` : ''}</option>)}</select><button disabled={!newPartnerId} aria-label="Start conversation"><MessageCircle size={15}/></button></form>}{messages.length ? messages.map((item) => <button key={item.partner?.id} className={conversation?.id === item.partner?.id ? 'active' : ''} onClick={() => item.partner && openThread(item.partner)}><b>{item.partner?.firstName} {item.partner?.lastName}</b><small>{item.lastMessage?.content || 'Open conversation'}</small></button>) : <p className="dash-empty">No conversations yet. Choose a team member above to send your first message.</p>}</nav><div className="dash-thread">{conversation ? <><div className="dash-thread-head"><span><b>{conversation.firstName} {conversation.lastName}</b><small>Messages update automatically</small></span><button className="dash-action secondary" onClick={() => setConversation(null)}>Close</button></div><div className="dash-thread-list" aria-live="polite">{thread.map((message) => <article className={`dash-message ${message.senderId === user.id ? 'mine' : ''}`} key={message.id}><small>{message.sender?.firstName || (message.senderId === user.id ? 'You' : conversation.firstName)} · {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small><p>{message.content}</p></article>)}</div><form className="dash-message-compose" onSubmit={sendMessage}><input value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Write a message…" maxLength="10000" required/><button disabled={working === 'message'} aria-label="Send message"><Send size={15}/></button>{agent && conversation.role === 'ADMIN' && <button type="button" className="dash-action secondary" disabled={working === 'message' || !messageText.trim()} onClick={sendAdminCallRequest}>Request admin call</button>}</form></> : <div className="dash-empty dash-thread-placeholder"><MessageCircle size={24}/><b>Your conversations</b><span>Open a conversation to read and reply. New messages appear here automatically.</span></div>}</div></div></section>}
     {admin && tab === 'Referrals' ? <AdminReferralsPages data={data} api={api} refresh={refresh} onError={setError} working={working} setWorking={setWorking}/> : <div className={`dash-panels ${admin && tab === 'Overview' ? 'dash-admin-overview-panels' : ''}`}>{visibleKeys.map((key) => {
       const value = data[key];
       if (value?._error) return <section className="dash-panel" key={key}><h2>{titleFor(key)}</h2><div className="dash-empty">{value._error}</div></section>;
@@ -561,7 +776,7 @@ export default function Dashboard({ user, api, logout, onRequest }) {
         const countOf = (item) => Number(item.views ?? item.count ?? item.visits ?? item.total ?? 0);
         const maxPageViews = Math.max(1, ...pageViews.map(countOf));
         const activity = recent.length ? recent : [...pageViews, ...shares];
-        return <section className="dash-site-analytics" key={key}><div className="dash-site-summary-card"><div className="dash-panel-heading"><div><span className="about-kicker">VISITOR INSIGHTS</span><h2>Website activity</h2></div><button className="dash-action secondary" onClick={() => refresh()}><RefreshCw size={13}/> Refresh report</button></div><p>Visits are grouped by page and approximate region. Anonymous visitor identifiers are pseudonymous.</p><div className="dash-stat-grid">{metrics.map(([label,count])=><article className="dash-stat" key={label}><span>{label}</span><b>{Number(count || 0).toLocaleString()}</b></article>)}</div></div><div className="dash-site-content-card"><div className="dash-site-breakdowns"><section className="dash-site-breakdown"><h3>Popular pages</h3>{pageViews.length ? pageViews.map((item,index)=><article className="dash-site-row" key={item.path || item.page || item.value || index}><div className="dash-site-row-label"><b>{item.path || item.page || item.url || item.value || 'Page'}</b><span>{countOf(item).toLocaleString()} views</span></div><div className="dash-site-bar"><i style={{width:`${Math.max(3, countOf(item) / maxPageViews * 100)}%`}}/></div></article>) : <div className="dash-empty">No page breakdown is available yet.</div>}</section><section className="dash-site-breakdown"><h3>Regions</h3>{regions.length ? regions.map((item,index)=><article className="dash-site-region" key={item.region || item.country || item.countryCode || item.value || index}><span>{item.region || item.country || item.countryCode || item.name || item.value || 'Unknown region'}</span><b>{countOf(item).toLocaleString()}</b></article>) : <div className="dash-empty">No regional data is available yet.</div>}</section></div><section className="dash-site-recent"><h3>Recent visits and shares</h3><div className="dash-site-recent-list">{activity.length ? activity.slice(0,20).map((item,index)=>renderRecord('siteAnalytics',item,index)) : <div className="dash-empty">No recent visit or share activity yet.</div>}</div></section></div></section>;
+        return <section className="dash-site-analytics" key={key}><div className="dash-site-summary-card"><div className="dash-panel-heading"><div><span className="about-kicker">VISITOR INSIGHTS</span><h2>Website activity</h2></div><button className="dash-action secondary" onClick={() => refresh()}><RefreshCw size={13}/> Refresh report</button></div><p>Visits are grouped by page and approximate region. Anonymous visitor identifiers are pseudonymous.</p><div className="dash-stat-grid">{metrics.map(([label,count])=><article className="dash-stat" key={label}><span>{label}</span><b>{Number(count || 0).toLocaleString()}</b></article>)}</div></div><div className="dash-site-content-card"><section className="dash-site-breakdown dash-site-scroll-card"><h3>Popular pages</h3>{pageViews.length ? pageViews.map((item,index)=><article className="dash-site-row" key={item.path || item.page || item.value || index}><div className="dash-site-row-label"><b>{item.path || item.page || item.url || item.value || 'Page'}</b><span>{countOf(item).toLocaleString()} views</span></div><div className="dash-site-bar"><i style={{width:`${Math.max(3, countOf(item) / maxPageViews * 100)}%`}}/></div></article>) : <div className="dash-empty">No page breakdown is available yet.</div>}</section><section className="dash-site-breakdown dash-site-scroll-card"><h3>Regions</h3>{regions.length ? regions.map((item,index)=><article className="dash-site-region" key={item.region || item.country || item.countryCode || item.value || index}><span>{item.region || item.country || item.countryCode || item.name || item.value || 'Unknown region'}</span><b>{countOf(item).toLocaleString()}</b></article>) : <div className="dash-empty">No regional data is available yet.</div>}</section><section className="dash-site-recent dash-site-scroll-card"><h3>Recent visits and shares</h3><div className="dash-site-recent-list">{activity.length ? activity.slice(0,20).map((item,index)=>renderRecord('siteAnalytics',item,index)) : <div className="dash-empty">No recent visit or share activity yet.</div>}</div></section></div></section>;
       }
       if (key === 'referralSettings') {
         const settings = value || {};
@@ -588,7 +803,7 @@ export default function Dashboard({ user, api, logout, onRequest }) {
   {selectedDetail && <div className="modal-backdrop dash-project-modal-backdrop" onClick={() => setSelectedDetail(null)}><section className="dash-project-modal" role="dialog" aria-modal="true" aria-labelledby="dash-detail-modal-title" onClick={(event) => event.stopPropagation()}><header><div><span className="dash-project-modal-kicker">{pretty(selectedDetail.key)} DETAILS | {pretty(selectedDetail.item.status || selectedDetail.item.role || 'RECORD')}</span><h2 id="dash-detail-modal-title">{selectedDetail.item.title || selectedDetail.item.name || `${selectedDetail.item.firstName || ''} ${selectedDetail.item.lastName || ''}`.trim() || selectedDetail.item.email || selectedDetail.item.number || pretty(selectedDetail.key)}</h2></div><button type="button" aria-label="Close details" onClick={() => setSelectedDetail(null)}><X size={18}/></button></header><div className="dash-project-modal-body"><div className="dash-project-facts">{selectedDetail.item.client && <div><small>CLIENT</small><b>{selectedDetail.item.client.firstName} {selectedDetail.item.client.lastName}</b><span>{selectedDetail.item.client.email || ''}</span></div>}{selectedDetail.item.email && <div><small>EMAIL</small><b>{selectedDetail.item.email}</b></div>}{(selectedDetail.item.assignee || selectedDetail.item.agent || selectedDetail.item.coordinator) && <div><small>ASSIGNED TO</small><b>{(selectedDetail.item.assignee || selectedDetail.item.agent || selectedDetail.item.coordinator).firstName} {(selectedDetail.item.assignee || selectedDetail.item.agent || selectedDetail.item.coordinator).lastName}</b></div>}{selectedDetail.item.project?.title && <div><small>PROJECT</small><b>{selectedDetail.item.project.title}</b></div>}{selectedDetail.item.service?.name && <div><small>SERVICE</small><b>{selectedDetail.item.service.name}</b></div>}{(selectedDetail.item.category || selectedDetail.item.department) && <div><small>CATEGORY</small><b>{pretty(selectedDetail.item.category || selectedDetail.item.department)}</b></div>}{selectedDetail.item.priority && <div><small>PRIORITY</small><b>{pretty(selectedDetail.item.priority)}</b></div>}{(selectedDetail.item.createdAt || selectedDetail.item.submittedAt) && <div><small>DATE</small><b>{new Date(selectedDetail.item.createdAt || selectedDetail.item.submittedAt).toLocaleString()}</b></div>}{(selectedDetail.item.deadline || selectedDetail.item.dueDate) && <div><small>DUE</small><b>{new Date(selectedDetail.item.deadline || selectedDetail.item.dueDate).toLocaleDateString()}</b></div>}{selectedDetail.item.amount != null && <div><small>AMOUNT</small><b>{selectedDetail.item.currency || 'USD'} {selectedDetail.item.amount}</b></div>}{selectedDetail.item.phone && <div><small>PHONE</small><b>{selectedDetail.item.phone}</b></div>}</div><section className="dash-project-full-copy"><span className="about-kicker">DETAILS</span><p>{selectedDetail.item.description || selectedDetail.item.notes || selectedDetail.item.content || selectedDetail.item.scope || selectedDetail.item.summary || selectedDetail.item.shortDescription || selectedDetail.item.email || 'No additional details were provided.'}</p></section></div><footer><div className="dash-project-modal-actions">{action(selectedDetail.key, selectedDetail.item)}</div><button type="button" className="dash-project-modal-close" onClick={() => setSelectedDetail(null)}>Close</button></footer></section></div>}
   {selectedProject && <div className="modal-backdrop dash-project-modal-backdrop" onClick={() => setSelectedProject(null)}><section className="dash-project-modal" role="dialog" aria-modal="true" aria-labelledby="dash-project-modal-title" onClick={(event) => event.stopPropagation()}><header><div><span className="dash-project-modal-kicker">PROJECT DETAILS | {pretty(selectedProject.status || 'PLANNING')}</span><h2 id="dash-project-modal-title">{selectedProject.title || 'Project'}</h2></div><button type="button" aria-label="Close project details" onClick={() => setSelectedProject(null)}><X size={18}/></button></header><div className="dash-project-modal-body"><div className="dash-project-facts">{selectedProject.client && <div><small>CLIENT</small><b>{selectedProject.client.firstName} {selectedProject.client.lastName}</b><span>{selectedProject.client.email || ''}</span></div>}{(selectedProject.coordinator || selectedProject.agent) && <div><small>COORDINATOR</small><b>{(selectedProject.coordinator || selectedProject.agent).firstName} {(selectedProject.coordinator || selectedProject.agent).lastName}</b></div>}<div><small>STATUS</small><b>{pretty(selectedProject.status || 'PLANNING')}</b></div>{selectedProject.createdAt && <div><small>CREATED</small><b>{new Date(selectedProject.createdAt).toLocaleDateString()}</b></div>}{selectedProject.deadline && <div><small>DEADLINE</small><b>{new Date(selectedProject.deadline).toLocaleDateString()}</b></div>}{selectedProject.budget != null && <div><small>BUDGET</small><b>{selectedProject.currency || 'USD'} {selectedProject.budget}</b></div>}</div><section className="dash-project-full-copy"><span className="about-kicker">OVERVIEW</span><p>{selectedProject.description || selectedProject.summary || 'No project description was provided.'}</p></section>{selectedProject.milestones?.length > 0 && <section className="dash-project-modal-milestones"><h3>Milestones</h3>{selectedProject.milestones.map((milestone) => <article key={milestone.id}><span><b>{milestone.title}</b><small>{pretty(milestone.status)}{milestone.dueDate ? ` - Due ${new Date(milestone.dueDate).toLocaleDateString()}` : ''}</small>{milestone.description && <small>{milestone.description}</small>}</span></article>)}</section>}</div><footer><div className="dash-project-modal-actions">{action('projects', selectedProject)}</div><button type="button" className="dash-project-modal-close" onClick={() => setSelectedProject(null)}>Close</button></footer></section></div>}
   {formKind && <div className="modal-backdrop" onClick={() => setFormKind('')}><div className="modal dash-create-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setFormKind('')} aria-label="Close"><X size={19}/></button><div className="modal-eyebrow">MONATA WORKSPACE</div><h2>{formTitle}</h2><form onSubmit={submitCreate}>
-    {formKind === 'user' && <><label>First name<input name="firstName" required/></label><label>Last name<input name="lastName" required/></label><label>Email<input name="email" type="email" required/></label><label>Temporary password<input name="password" type="password" minLength="12" required/></label><label>Role<select name="role"><option value="CLIENT">Client</option><option value="AGENT">Agent</option><option value="REFERRER">Referrer</option></select></label><label>Department<select name="department">{DEPARTMENTS.map((value) => <option key={value} value={value}>{pretty(value)}</option>)}</select></label><label>Phone (optional)<input name="phone"/></label></>}
+    {formKind === 'user' && <><label>First name<input name="firstName" required/></label><label>Last name<input name="lastName" required/></label><label>Email<input name="email" type="email" required/></label><label>Temporary password<input name="password" type="password" minLength="12" required/></label><label>Role<select name="role" value={createUserRole} onChange={(event) => setCreateUserRole(event.target.value)}><option value="CLIENT">Client</option><option value="AGENT">Agent</option><option value="REFERRER">Referrer</option></select></label><label>Primary department<select name="department" value={createUserDepartment} onChange={(event) => { const department = event.target.value; setCreateUserDepartment(department); setCreateUserDepartments((current) => [...new Set([...current, department])]); }}>{DEPARTMENTS.map((value) => <option key={value} value={value}>{pretty(value)}</option>)}</select></label>{(createUserRole === 'AGENT' || createUserRole === 'REFERRER') && <fieldset className="dash-department-allocations"><legend>Department allocations</legend><small>Primary department is always included.</small>{DEPARTMENTS.map((value) => <label key={value}><input type="checkbox" name="departments" value={value} checked={createUserDepartments.includes(value)} onChange={(event) => setCreateUserDepartments((current) => event.target.checked ? [...new Set([...current, value])] : current.filter((department) => department !== value))}/>{pretty(value)}</label>)}</fieldset>}<label>Phone (optional)<input name="phone"/></label></>}
     {formKind === 'project' && <><label>Project title<input name="title" required maxLength="200"/></label><label>Description<textarea name="description" maxLength="10000"/></label><label>Client<select name="clientId" required><option value="">Choose client</option>{(admin ? clients : knownClients).map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName} · {item.email || ''}</option>)}</select></label>{admin && <label>Coordinator<select name="coordinatorId"><option value="">Unassigned</option>{agents.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label>}<label>Deadline<input name="deadline" type="datetime-local"/></label><label>Budget (optional)<input name="budget" type="number" min="1" step="0.01"/></label></>}
     {formKind === 'task' && <><label>Task title<input name="title" required maxLength="200"/></label><label>Description<textarea name="description" required maxLength="10000"/></label><label>Project (optional)<select name="projectId"><option value="">No project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label>Client<select name="clientId" required><option value="">Choose client</option>{(admin ? clients : knownClients).map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label>{admin && <label>Assignee<select name="assigneeId"><option value="">Unassigned</option>{agents.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label>}<label>Priority<select name="priority"><option>MEDIUM</option><option>LOW</option><option>HIGH</option><option>URGENT</option></select></label><label>Deadline<input name="deadline" type="datetime-local"/></label></>}
     {formKind === 'quote' && <><label>Service request<select name="serviceRequestId" required><option value="">Choose request</option>{request.map((item) => <option key={item.id} value={item.id}>{item.service?.name || item.title || 'Request'} · {item.client?.firstName} {item.client?.lastName}</option>)}</select></label><label>Quote title<input name="title" required maxLength="200"/></label><label>Scope<textarea name="scope" minLength="10" required maxLength="10000"/></label><label>Deliverables (one per line)<textarea name="deliverables"/></label><label>Amount<input name="amount" type="number" min="0.01" step="0.01" required/></label><label>Currency<input name="currency" defaultValue="USD" maxLength="3" required/></label><label>Valid until<input name="validUntil" type="datetime-local" required/></label><label>Terms (optional)<textarea name="terms"/></label></>}
