@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Copy, FileText, LogOut, Printer, RefreshCw, Share2, Users, Wallet } from 'lucide-react';
 import { DEFAULT_REFERRAL_AGREEMENT } from './referralAgreement';
+import ReferralPayouts from './ReferralPayouts';
 
 const date = (value) => value ? new Date(value).toLocaleDateString() : '—';
 const money = (value, currency = 'USD') => value == null ? '—' : new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(value));
@@ -80,7 +81,7 @@ export default function ReferralDashboard({ user, api, logout }) {
   const contracts = data?.contracts || [];
   const commissions = data?.commissions || [];
   const agreementText = agreement?.terms || DEFAULT_REFERRAL_AGREEMENT;
-  const navItems = ['Overview', 'My referrals', 'Contracts & commissions', 'Agreement'];
+  const navItems = ['Overview', 'My referrals', 'Contracts & commissions', 'Payouts', 'Agreement'];
   const statCards = <div className="dash-stat-grid">
     <article className="dash-stat"><span>People referred</span><b>{data?.referralCount ?? referrals.length}</b></article>
     <article className="dash-stat"><span>Secured contracts</span><b>{data?.securedContractCount ?? contracts.filter((item) => ['SECURED', 'SIGNED'].includes(item.status)).length}</b></article>
@@ -114,6 +115,7 @@ export default function ReferralDashboard({ user, api, logout }) {
     Overview: 'Your referrals and commission activity at a glance.',
     'My referrals': 'People who joined Monata through your personal referral code.',
     'Contracts & commissions': 'Track contracts and commissions earned after full payment.',
+    Payouts: 'Request payment of your eligible earned commission and track its status.',
     Agreement: 'Review the partnership terms and open the full agreement to sign.',
     'Agreement document': 'Read the complete partnership agreement before signing.'
   };
@@ -130,6 +132,7 @@ export default function ReferralDashboard({ user, api, logout }) {
       <div className="dash-topline"><span>MONATA / REFERRER WORKSPACE / {page.toUpperCase()}</span><button className="dash-refresh" onClick={refresh}><RefreshCw size={12}/> Refresh</button></div>
       <header className="dash-welcome"><div><span className="about-kicker">REFERRAL PARTNER</span><h1>{page === 'Overview' ? <>Good to have you,<br/><em>{user.firstName}.</em></> : page}</h1><p>{pageDescription[page]}</p></div></header>
       {error && <div className="dash-error">{error}</div>}{notice && <div className="referrer-notice">{notice}</div>}
+      {page === 'Payouts' && <ReferralPayouts data={data} api={api} refresh={refresh} onNotice={setNotice} onError={setError} busy={busy} setBusy={setBusy} user={user}/>}
       {page === 'Agreement document' && <div className="agreement-document-inline"><div className="agreement-document-toolbar"><button className="dash-action secondary" onClick={() => setPage('Agreement')}><ArrowLeft size={15}/> Back to Agreement</button><button className="dash-action secondary" onClick={() => window.print()}><Printer size={15}/> Print agreement</button></div><article className="agreement-document"><header><span className="about-kicker">MONATA GLOBAL SERVICES</span><h1>Referral Partnership Agreement</h1><p>Version {agreement?.version ?? '—'} · Read the complete agreement below. The effective date is the date the parties sign.</p></header><div className="agreement-document-copy">{agreementText.split('\n\n').map((paragraph, index) => { const heading = paragraph.match(/^(\d+\.\s+[^:\n]+:?)\n?([\s\S]*)$/); return heading ? <section key={index}><h2>{heading[1]}</h2><p>{heading[2]}</p></section> : <p key={index}>{paragraph}</p>; })}</div><section className="agreement-signature"><div className="dash-panel-heading"><div><span className="about-kicker">ELECTRONIC SIGNATURE</span><h2>{agreement?.signedAt ? 'Agreement signed' : 'Sign this agreement'}</h2></div><span className="dash-status">{agreement?.signedAt ? 'Signed ' + date(agreement.signedAt) : agreement?.terms ? 'Ready for signature' : 'Awaiting published terms'}</span></div>{agreement?.signedAt ? <><p>Version {agreement.version} was signed on {new Date(agreement.signedAt).toLocaleString()} by {agreement.signature?.typedLegalName || user.firstName + ' ' + user.lastName}.</p><button className="dash-action secondary" disabled={downloadingEvidence || !agreement.signature?.evidenceUrl} onClick={downloadEvidence}>{downloadingEvidence ? 'Preparing receipt…' : 'Download signed agreement receipt'}</button></> : <>{!agreement?.terms && <p className="dash-empty">The administrator must publish the agreement terms before it can be signed. This displayed template is for review.</p>}<form className="dash-ticket-form" onSubmit={signAgreement}><label className="agreement-accept"><input type="checkbox" required checked={accepted} onChange={(event) => setAccepted(event.target.checked)}/> I have read and agree to the Referral Partnership Agreement above.</label><label>Full legal name<input required minLength="2" value={signature} onChange={(event) => setSignature(event.target.value)} placeholder="Type your full legal name"/></label><button className="button button-dark" disabled={busy || !accepted || !agreement?.terms}>{busy ? 'Signing…' : 'Sign partnership agreement'} <ArrowRight size={15}/></button></form></>}</section></article></div>}
       {page === 'Overview' && <>{statCards}<div className="referral-link-card"><div><span className="about-kicker">YOUR PERSONAL REFERRAL LINK</span><h2>{referralCode || 'Loading your code…'}</h2><p>New clients who register through this link will be attributed to you.</p><code>{referralUrl}</code></div><div className="referral-actions"><button className="button button-dark" onClick={shareLink}><Share2 size={15}/> Share link</button><button className="dash-action secondary" onClick={copyLink}><Copy size={14}/> Copy link</button></div></div><div className="referrer-grid"><div>{referralsPanel}</div><div>{commissionsPanel}</div></div></>}
       {page === 'My referrals' && referralsPanel}

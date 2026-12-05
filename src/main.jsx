@@ -67,6 +67,52 @@ async function api(path, options={}) {
   return payload.data;
 }
 
+function PaymentCallback({ api }) {
+  const [state, setState] = useState({ loading: true, message: 'Checking payment status…' });
+  const apiRef = useRef(api);
+  useEffect(() => { apiRef.current = api; }, [api]);
+  useEffect(() => {
+    let active = true;
+    let timer;
+    const reference = new URLSearchParams(window.location.search).get('reference');
+    if (!reference) {
+      setState({ loading: false, message: 'No payment reference was provided. Sign in and check your invoices.' });
+      return () => { active = false; };
+    }
+    const check = async () => {
+      try {
+        const payment = await apiRef.current(`/payments/verify/${encodeURIComponent(reference)}`);
+        if (!active) return;
+        if (payment?.status === 'successful') {
+          const [invoices, payments] = await Promise.all([apiRef.current('/invoices'), apiRef.current('/payments')]);
+          const paymentRecord = (Array.isArray(payments) ? payments : []).find((item) => item.reference === reference);
+          const invoiceId = paymentRecord?.invoiceId || paymentRecord?.invoice?.id || payment?.invoiceId || payment?.invoice?.id;
+          const invoice = (Array.isArray(invoices) ? invoices : []).find((item) => item.id === invoiceId);
+          const message = invoice || paymentRecord
+            ? `Payment confirmed by Monata. Invoice status: ${invoice?.status || 'updated'}; payment status: ${paymentRecord?.status || payment.status}.`
+            : 'Payment confirmed by Monata. Invoice and payment history were refreshed.';
+          setState({ loading: false, successful: true, message });
+          return;
+        }
+        const status = String(payment?.status || 'pending').toLowerCase();
+        const finalMessages = {
+          failed: 'Payment failed. Return to your invoices to retry.',
+          abandoned: 'Payment was cancelled or not completed. Return to your invoices to retry.',
+          expired: payment?.method === 'mpesa' ? 'The 180-second M-PESA authorization window ended. Return to your invoices to retry.' : 'The payment session expired. Return to your invoices to retry.'
+        };
+        if (finalMessages[status]) { setState({ loading: false, message: finalMessages[status] }); return; }
+        setState({ loading: true, message: payment?.method === 'mpesa' ? 'Payment is pending. Check your phone and complete authorization.' : 'Payment is still pending. Waiting for Paystack to confirm the result…' });
+        timer = window.setTimeout(check, 10000);
+      } catch (failure) {
+        if (active) setState({ loading: false, message: failure.message || 'Could not verify the payment. Please sign in and check your invoices.' });
+      }
+    };
+    void check();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, []);
+  return <section className="payment-callback-page"><span className="about-kicker">MONATA PAYMENT</span><h1>{state.loading ? 'Verifying payment' : state.successful ? 'Payment successful' : 'Payment status'}</h1><p role="status" aria-live="polite">{state.message}</p><a className="button button-dark" href="#home">Return to Monata</a></section>;
+}
+
 function AboutPage({onContact}){
   const values=[['Integrity','We are honest about scope, capacity, timelines and what we still need to learn.'],['Clarity','Good work starts with clear expectations, useful updates and written agreements.'],['Care','We treat your customers, your information and your time with respect.'],['Craft','We bring thought and attention to the details that make work dependable.']];
   return <section className="about-page"><div className="about-page-inner">
@@ -156,7 +202,7 @@ function App(){
   return <>
     <header className="topbar"><a className="brand" href="#home" aria-label="Monata home"><img className="brand-logo-image" src="/monata-logo.jpg" alt="Monata Global Services"/></a><nav className={menu?'nav open':'nav'}><a href="#services" onClick={e=>goToHomeSection(e,'services')}>What we do</a><a href="#approach" onClick={e=>goToHomeSection(e,'approach')}>How it works</a><a href="#about-us" onClick={()=>setMenu(false)}>About us</a><button className="language-toggle" type="button" aria-label={language === 'en' ? 'Switch to French' : 'Passer en anglais'} onClick={()=>setLanguage(language === 'en' ? 'fr' : 'en')}>{language === 'en' ? 'FR' : 'EN'}</button><a className="mobile-link" href="#workspace" onClick={e=>{setMenu(false);if(!user){e.preventDefault();openLogin('CLIENT')}else{e.preventDefault();document.getElementById('workspace')?.scrollIntoView({behavior:'smooth'})}}}>Client workspace</a></nav><div className="top-actions"><a className="workspace-link" href={user?'#workspace':'#'} onClick={e=>{if(!user){e.preventDefault();openLogin('CLIENT')}else{e.preventDefault();document.getElementById('workspace')?.scrollIntoView({behavior:'smooth'})}}}>{user?<><span className="online-dot"/>{user.firstName}'s workspace</>:<>Client login <ArrowUpRight size={14}/></>}</a><button className="button button-dark header-cta" onClick={()=>openRequest(null)}>Let's talk <ArrowRight size={15}/></button></div><button className="menu-toggle" onClick={()=>setMenu(!menu)} aria-label="Toggle navigation">{menu?<X/>:<Menu/>}</button></header>
     <main id="home">
-      {user?<Dashboard user={user} api={api} logout={logout} onRequest={()=>openRequest(null)}/>:activeAbout?<AboutPage onContact={()=>openRequest(null)}/>:activeService&&activeDetails?<ServiceDetailPage service={activeService} details={activeDetails} onBack={backToServices} onRequest={()=>openRequest(serviceFor(activeService))}/>:<>
+      {window.location.pathname.replace(/\/+$/, '') === '/payment/callback' ? <PaymentCallback api={api}/> : user?<Dashboard user={user} api={api} logout={logout} onRequest={()=>openRequest(null)}/>:activeAbout?<AboutPage onContact={()=>openRequest(null)}/>:activeService&&activeDetails?<ServiceDetailPage service={activeService} details={activeDetails} onBack={backToServices} onRequest={()=>openRequest(serviceFor(activeService))}/>:<>
       <section className="hero"><section className="monata-meaning" aria-labelledby="monata-meaning-title"><div className="monata-meaning-inner"><div className="monata-meaning-heading"><h2 id="monata-meaning-title">What does <em>MONATA</em> stand for?</h2><p>Six ideas that shape the way we work with you.</p></div><div className="monata-meaning-grid">{monataMeaning.map(([letter, title, description], index)=><article className="monata-meaning-item" key={`${letter}-${title}`} style={{'--meaning-index':index}}><span className="monata-meaning-letter" aria-hidden="true">{letter}</span><div><h3><span className="sr-only">{letter}: </span>{title}</h3><p>{description}</p></div></article>)}</div></div></section><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> YOUR PARTNER IN THE WORK</div><h1>Good work.<br/><em>Good people.</em><br/>Moving forward.</h1><p className="hero-sub">The right people behind the work that keeps your business moving. Thoughtful support, built around you.</p><div className="hero-actions"><a className="button button-dark" href="#services">Find your kind of support <ArrowRight size={16}/></a><a className="text-link" href="#approach">How we work <ArrowDown size={14}/></a></div><div className="hero-proof"><div className="proof-avatars"><span>JM</span><span>AK</span><span>TW</span></div><span>Good people. Real partnership.<br/><b>Work that feels lighter.</b></span><div className="proof-rule"/><div className="proof-rating"><span>&#9733;&#9733;&#9733;&#9733;&#9733;</span><small>Here for the long run</small></div></div></div>
         <div className="hero-art"><div className="art-grain"/><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="sun-disc"/><div className="art-caption"><span className="caption-line"/> GOOD THINGS, IN GOOD HANDS</div><div className="art-workspace"><div className="art-workspace-head"><span className="art-mini-logo">m.</span><span>YOUR PEOPLE, IN SYNC</span><span className="art-live"><i/> LIVE</span></div><div className="art-workspace-title">Monday, <em>made lighter.</em></div><div className="art-task"><span className="art-task-check"><Check size={11}/></span><span>Inbox, handled</span><span className="art-task-time">9:12</span></div><div className="art-task"><span className="art-task-check"><Check size={11}/></span><span>Launch plan, moving</span><span className="art-task-time">10:40</span></div><div className="art-task art-task-active"><span className="art-task-pulse"/><span>Room to think</span><span className="art-task-time">now</span></div><div className="art-team"><span className="art-team-avatars"><i>J</i><i>A</i><i>M</i></span><span>Your team has it.</span><ArrowUpRight size={12}/></div></div><div className="floating-note"><span className="note-icon"><Sparkles size={16}/></span><span><b>A little more headspace</b><small>That's the Monata feeling.</small></span><span className="note-check"><Check size={14}/></span></div><div className="art-index">01 <span/> 05</div><div className="art-side-note">A CALMER WAY TO GET THERE</div></div>
         <div className="hero-bottom"><span>THOUGHTFUL SUPPORT FOR AMBITIOUS BUSINESSES</span><span>NAIROBI &#183; EVERYWHERE <ArrowDown size={13}/></span></div></section>
