@@ -77,23 +77,17 @@ function PaymentCallback({ api }) {
     let active = true;
     let timer;
     const reference = new URLSearchParams(window.location.search).get('reference');
+    const applicationId = new URLSearchParams(window.location.search).get('applicationId') || 'monata';
     if (!reference) {
       setState({ loading: false, message: 'No payment reference was provided. Sign in and check your invoices.' });
       return () => { active = false; };
     }
     const check = async () => {
       try {
-        const payment = await apiRef.current(`/payments/verify/${encodeURIComponent(reference)}`);
+        const payment = await apiRef.current(`/payments/verify/${encodeURIComponent(reference)}?applicationId=${encodeURIComponent(applicationId)}`);
         if (!active) return;
-        if (payment?.status === 'successful') {
-          const [invoices, payments] = await Promise.all([apiRef.current('/invoices'), apiRef.current('/payments')]);
-          const paymentRecord = (Array.isArray(payments) ? payments : []).find((item) => item.reference === reference);
-          const invoiceId = paymentRecord?.invoiceId || paymentRecord?.invoice?.id || payment?.invoiceId || payment?.invoice?.id;
-          const invoice = (Array.isArray(invoices) ? invoices : []).find((item) => item.id === invoiceId);
-          const message = invoice || paymentRecord
-            ? `Payment confirmed by Monata. Invoice status: ${invoice?.status || 'updated'}; payment status: ${paymentRecord?.status || payment.status}.`
-            : 'Payment confirmed by Monata. Invoice and payment history were refreshed.';
-          setState({ loading: false, successful: true, message });
+        if (String(payment?.status || '').toLowerCase() === 'successful') {
+          setState({ loading: false, successful: true, message: 'Payment confirmed by Monata.' });
           return;
         }
         const status = String(payment?.status || 'pending').toLowerCase();
@@ -102,17 +96,20 @@ function PaymentCallback({ api }) {
           abandoned: 'Payment was cancelled or not completed. Return to your invoices to retry.',
           expired: payment?.method === 'mpesa' ? 'The 180-second M-PESA authorization window ended. Return to your invoices to retry.' : 'The payment session expired. Return to your invoices to retry.'
         };
-        if (finalMessages[status]) { setState({ loading: false, message: finalMessages[status] }); return; }
+        if (finalMessages[status]) { setState({ loading: false, failed: ['failed', 'abandoned', 'expired'].includes(status), message: finalMessages[status] }); return; }
         setState({ loading: true, message: payment?.method === 'mpesa' ? 'Payment is pending. Check your phone and complete authorization.' : 'Payment is still pending. Waiting for Paystack to confirm the result…' });
         timer = window.setTimeout(check, 10000);
       } catch (failure) {
-        if (active) setState({ loading: false, message: failure.message || 'Could not verify the payment. Please sign in and check your invoices.' });
+        if (active) {
+          setState({ loading: true, message: failure.message || 'Payment status is pending. Retrying verification…' });
+          timer = window.setTimeout(check, 10000);
+        }
       }
     };
     void check();
     return () => { active = false; window.clearTimeout(timer); };
   }, []);
-  return <section className="payment-callback-page"><span className="about-kicker">MONATA PAYMENT</span><h1>{state.loading ? 'Verifying payment' : state.successful ? 'Payment successful' : 'Payment status'}</h1><p role="status" aria-live="polite">{state.message}</p><a className="button button-dark" href="#home">Return to Monata</a></section>;
+  return <section className="payment-callback-page"><span className="about-kicker">MONATA PAYMENT</span><h1>{state.loading ? 'Verifying payment' : state.successful ? 'Payment successful' : state.failed ? 'Payment failed' : 'Payment status'}</h1><p role="status" aria-live="polite">{state.message}</p><a className="button button-dark" href="#home">Return to Monata</a></section>;
 }
 
 function AboutPage({onContact}){
