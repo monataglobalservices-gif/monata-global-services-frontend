@@ -1006,3 +1006,71 @@ body:has(.admin-dashboard) .topbar{display:none!important}.admin-dashboard{heigh
 @media(max-width:1180px){.admin-dashboard .dashboard-shell{grid-template-columns:265px minmax(0,1fr)}.admin-dashboard .dashboard-content{padding-right:22px;padding-left:22px}.admin-dashboard .admin-topbar{margin-right:-22px;margin-left:-22px;padding-right:22px;padding-left:22px}}
 @media(max-width:900px){.admin-dashboard{padding:0}.admin-dashboard .dashboard-shell{grid-template-columns:1fr}.admin-dashboard .dashboard-sidebar{background:#07182b}.admin-dashboard .dashboard-content{padding:0 16px 22px}.admin-dashboard .admin-topbar{margin:0 -16px;padding:9px 18px}.admin-dashboard .dash-admin-welcome{grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:18px 0;padding:18px 22px}.admin-dashboard .dash-admin-welcome h1{font-size:25px}.admin-dashboard .dash-admin-welcome>p{padding-left:20px;font-size:13px}.admin-dashboard .dash-admin-overview-panels{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-dashboard .dash-admin-overview-panels .dash-panel-requests,.admin-dashboard .dash-admin-overview-panels .dash-panel-projects{grid-column:auto}}
 @media(max-width:620px){.admin-dashboard .dashboard-content{padding:0 10px 18px}.admin-dashboard .dash-admin-welcome{grid-template-columns:1fr;gap:9px;padding:16px}.admin-dashboard .dash-admin-welcome>p{padding:0;border:0;font-size:12px}.admin-dashboard .dash-admin-overview-panels{grid-template-columns:1fr}.admin-dashboard .dash-admin-overview-panels .dash-panel-requests,.admin-dashboard .dash-admin-overview-panels .dash-panel-projects,.admin-dashboard .dash-admin-overview-panels .dash-panel-tasks,.admin-dashboard .dash-admin-overview-panels .dash-panel-tickets,.admin-dashboard .dash-admin-overview-panels .dash-panel-notifications{grid-column:1}.admin-dashboard .dash-admin-overview-panels .dash-panel,.admin-dashboard .dash-admin-overview-panels .dash-panel-tasks,.admin-dashboard .dash-admin-overview-panels .dash-panel-tickets,.admin-dashboard .dash-admin-overview-panels .dash-panel-notifications{height:auto;min-height:190px}.admin-dashboard .dash-admin-overview-panels .dash-panel-heading{position:static;margin:0 0 12px;padding:0;background:#fff}}
+
+/* Client and agent workspaces use the same calm layout as the admin dashboard. */
+.user-dashboard{padding:0;background:#f3f6fb;color:#10213b}
+.user-dashboard .dashboard-shell{width:100%;max-width:none;height:100%;grid-template-columns:280px minmax(0,1fr);border:0;border-radius:0;background:#f3f6fb;box-shadow:none}
+.user-dashboard .dashboard-sidebar{background:#07182b}
+.user-dashboard .dash-brand{padding:2px 7px 23px;font-size:14px;letter-spacing:0}
+.user-dashboard .dash-brand-logo{width:48px;height:48px;object-fit:cover;border:2px solid #fff;border-radius:50%;background:#fff;filter:none}
+.user-dashboard .dash-brand small{color:#94aac7;letter-spacing:.06em}
+.user-dashboard .dash-user{margin:0 2px 22px;padding:12px 8px;border:0}
+.user-dashboard .dash-user-avatar{overflow:hidden;border:1px solid #31435a;background:#14283f;color:#fff}
+.user-dashboard .dash-nav button{min-height:46px;padding:10px 12px;border-radius:10px;font-size:14px}
+.user-dashboard .dash-nav button.active{background:#176bf0;box-shadow:none}
+.user-dashboard .dash-signout{min-height:44px;border:1px solid #2c3e53;border-radius:10px;color:#f4f7fc}
+.user-dashboard .dashboard-content{padding:0 35px 30px;background:#f3f6fb}
+.user-dashboard .admin-topbar{min-height:80px;margin:0 -35px;padding:10px 35px;border-bottom-color:#e1e8f1;background:#fff}
+.user-dashboard .admin-search{width:min(560px,60%);height:48px;border-radius:10px;background:#f8fafc}
+.user-dashboard .admin-search kbd{background:#fff}
+.user-dashboard .admin-topbar-actions{gap:18px}
+.user-dashboard .admin-topbar-avatar{width:44px;height:44px}
+.user-dashboard .dash-topline{padding:24px 0 0;color:#102744}
+.user-dashboard .dash-topline>span{display:grid;gap:3px;font-size:16px;letter-spacing:0}
+.user-dashboard .dash-admin-date{display:flex;align-items:center;gap:7px;color:#7990ad;font-size:13px;font-weight:500;letter-spacing:0}
+.user-dashboard .dash-welcome{min-height:118px;display:flex;align-items:center;justify-content:space-between;gap:24px;margin:22px 0 25px;padding:22px 40px;border:1px solid #e2eaf4;border-radius:15px;background:#fff;box-shadow:0 2px 4px #19395b08}
+.user-dashboard .dash-welcome>div{min-width:0}
+.user-dashboard .dash-welcome .about-kicker{color:#7188a6;font-size:11px;letter-spacing:.08em}
+.user-dashboard .dash-welcome h1{margin:7px 0 0;color:#10213b;font-size:32px;letter-spacing:-1px}
+.user-dashboard .dash-welcome h1 em{color:#176bf0;font-style:normal}
+.user-dashboard .dash-welcome p{margin:8px 0 0;color:#4d6686;font-size:14px;line-height:1.6}
+.user-dashboard .dash-stat-grid{grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:16px;margin-bottom:24px}
+.user-dashboard .dash-stat{min-height:100px;padding:16px;border-color:#e2eaf4;border-radius:14px;background:#fff;box-shadow:0 2px 4px #19395b08}
+.user-dashboard .dash-stat .admin-metric-label{color:#7188a6;font-size:13px}
+.user-dashboard .dash-stat b{color:#10213b;font-size:23px}
+.user-dashboard .dash-communications-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
+.user-dashboard .dash-communications-overview .dash-panel,.user-dashboard .client-overview .dash-panel{min-height:240px;padding:22px 24px;border-color:#e2eaf4;border-radius:15px;background:#fff;box-shadow:0 2px 4px #19395b08}
+.user-dashboard .dash-panel-heading{margin-bottom:15px}
+.user-dashboard .dash-panel-heading .about-kicker{font-size:11px;letter-spacing:.04em}
+.user-dashboard .dash-panel-heading h2{font-size:19px}
+.user-dashboard .dash-record{gap:11px;padding:12px 0}
+.user-dashboard .dash-record-mark{width:38px;height:38px}
+.user-dashboard .dash-record h3{font-size:13px}
+.user-dashboard .dash-record p{font-size:12px}
+.user-dashboard .dash-meta{font-size:10px}
+.user-dashboard .dash-empty{min-height:100px;align-content:center;padding:20px;border-color:#dfe8f3;background:#fbfcfe;color:#7188a6;font-size:13px}
+@media(max-width:1180px){.user-dashboard .dashboard-shell{grid-template-columns:250px minmax(0,1fr)}.user-dashboard .dashboard-content{padding-right:22px;padding-left:22px}.user-dashboard .admin-topbar{margin-right:-22px;margin-left:-22px;padding-right:22px;padding-left:22px}}
+@media(max-width:900px){.user-dashboard .dashboard-shell{grid-template-columns:1fr}.user-dashboard .dashboard-sidebar{background:#07182b}.user-dashboard .dashboard-content{padding:0 16px 22px}.user-dashboard .admin-topbar{margin:0 -16px;padding:9px 18px}.user-dashboard .dash-welcome{margin:18px 0;padding:18px 22px}.user-dashboard .dash-welcome h1{font-size:25px}}
+@media(max-width:620px){.user-dashboard .dashboard-content{padding:0 10px 18px}.user-dashboard .admin-topbar{gap:5px}.user-dashboard .admin-search{min-width:80px}.user-dashboard .admin-topbar-actions{gap:3px}.user-dashboard .admin-topbar-user>span:nth-child(2){display:none}.user-dashboard .dash-welcome{align-items:flex-start;flex-direction:column;gap:12px;padding:16px}.user-dashboard .dash-welcome h1{font-size:23px}.user-dashboard .dash-communications-overview{grid-template-columns:1fr}.user-dashboard .dash-communications-overview .dash-panel,.user-dashboard .client-overview .dash-panel{min-height:190px;padding:17px}}
+.modal-forgot-link{display:block;margin:12px 0 0 auto;padding:0;border:0;background:transparent;color:#176bf0;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.modal-forgot-link:hover,.mfa-back-link:hover{text-decoration:underline}
+.staff-auth-notice{margin:0 0 15px;padding:11px 13px;border:1px solid #cce8d7;border-radius:9px;background:#f0faf4;color:#246b42;font-size:12px;line-height:1.5}
+
+/* Keep Monata Agent's chat text comfortable to read at normal zoom. */
+.agent-launcher-copy b{font-size:13px}
+.agent-launcher-copy small{font-size:11px}
+.agent-panel{width:min(420px,calc(100vw - 32px));height:min(610px,calc(100dvh - 100px))}
+.agent-panel-head{height:74px}
+.agent-heading b{font-size:15px}
+.agent-heading>span{font-size:11px}
+.agent-intro>span{font-size:10px;letter-spacing:1px}
+.agent-intro p{font-size:12px;line-height:1.55}
+.agent-bubble{font-size:13px;line-height:1.55}
+.agent-suggestions button{padding:8px 10px;font-size:11px;line-height:1.35}
+.agent-actions button{padding:9px 11px;font-size:11px}
+.agent-compose input{font-size:13px}
+.agent-compose input::placeholder{color:#747b70}
+.agent-footnote{min-height:34px;color:#687064;font-size:10px}
+.agent-voice-button{font-size:11px}
+.agent-voice-notice{font-size:11px}
+@media(max-width:600px){.agent-panel{width:min(420px,calc(100vw - 28px));height:min(610px,calc(100dvh - 94px));min-height:350px}.agent-bubble{font-size:12px}.agent-suggestions button{font-size:10.5px}}
